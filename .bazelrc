@@ -12,7 +12,6 @@ common --experimental_disk_cache_gc_idle_delay=5m
 common --disk_cache=~/.cache/bazel-disk-cache
 common --repository_cache=~/.cache/bazel-repo-cache
 
-# --- Build Container Environment Config ---
-# These absolute paths are valid inside the container
-common:minimal-bazel-container --disk_cache=~/.cache/bazel-disk-cache
-common:minimal-bazel-container --repository_cache=~/.cache/bazel-repo-cache
+# --- Shared Remote Cache (Works on Host and in Container with --network host) ---
+common:remote --remote_cache=grpc://localhost:9092
+common:minimal-bazel-container --config=remote
