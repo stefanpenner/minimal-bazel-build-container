@@ -1,22 +1,24 @@
-
+#!/usr/bin/env bash
 
 bazel() {
     local cmd=${1:-help}
     [ $# -gt 0 ] && shift
     
-    docker run --rm \
-        --network host \
-        -v $(pwd):/home/builder/workspace \
-        -v minimal-bazel-cache:/home/builder/.cache \
-        minimal-bazel-container "$cmd" --config=minimal-bazel-container "$@"
+    local tty_arg=""
+    [ -t 1 ] && tty_arg="-it"
+
+    # Ensure the builder container is running
+    container_start > /dev/null
+
+    # Run the command via docker exec for maximum speed (warm Bazel server)
+    docker exec $tty_arg minimal-bazel-builder bazel "$cmd" --config=minimal-bazel-container "$@"
 }
 
 console() {
-    docker run -it --rm --entrypoint /bin/bash \
-        --network host \
-        -v $(pwd):/home/builder/workspace \
-        -v minimal-bazel-cache:/home/builder/.cache \
-        minimal-bazel-container
+    local tty_arg=""
+    [ -t 1 ] && tty_arg="-it"
+    container_start > /dev/null
+    docker exec $tty_arg minimal-bazel-builder /bin/bash
 }
 
 help() {
@@ -25,21 +27,41 @@ help() {
     echo "Commands:"
     echo "  bazel <args> - Run a Bazel command (e.g., ./run.sh bazel build //...)"
     echo "  console      - Open an interactive console in the container"
-    echo "  cache-start  - Start a local remote cache container"
-    echo "  cache-stop   - Stop the local remote cache container"
-    echo "  clean        - Remove the Bazel cache volume and stop the cache container"
+    echo "  stop         - Stop the persistent build container and cache"
+    echo "  clean        - Remove all volumes and containers"
     echo "  help         - Show this help message"
 }
 
+container_start() {
+    # 1. Ensure the remote cache is running
+    cache_start > /dev/null
+
+    # 2. Ensure the builder container is running
+    if ! docker ps --filter "name=^minimal-bazel-builder$" --format '{{.Names}}' | grep -q "minimal-bazel-builder"; then
+        # If it exists but is stopped, remove it (to ensure fresh volume mount if needed)
+        docker rm -f minimal-bazel-builder > /dev/null 2>&1 || true
+        
+        # Start a new persistent container with overridden entrypoint
+        docker run -d --name minimal-bazel-builder \
+            --entrypoint /bin/bash \
+            --network host \
+            -v $(pwd):/home/builder/workspace \
+            -v minimal-bazel-cache:/home/builder/.cache \
+            minimal-bazel-container -c "sleep infinity" > /dev/null
+    fi
+}
+
+container_stop() {
+    echo "Stopping persistent builder container..."
+    docker stop minimal-bazel-builder > /dev/null 2>&1 || true
+    docker rm minimal-bazel-builder > /dev/null 2>&1 || true
+}
+
 cache_start() {
-    # Start bazel-remote cache if not already running
-    if ! docker ps --filter "name=bazel-cache" --format '{{.Names}}' | grep -q "bazel-cache"; then
-        # Check if it exists but is stopped
-        if docker ps -a --filter "name=bazel-cache" --format '{{.Names}}' | grep -q "bazel-cache"; then
-            echo "Starting existing bazel-remote cache..."
+    if ! docker ps --filter "name=^bazel-cache$" --format '{{.Names}}' | grep -q "bazel-cache"; then
+        if docker ps -a --filter "name=^bazel-cache$" --format '{{.Names}}' | grep -q "bazel-cache"; then
             docker start bazel-cache > /dev/null
         else
-            echo "Starting new bazel-remote cache..."
             docker run -d --name bazel-cache \
                 --restart always \
                 -p 9092:9092 \
@@ -51,63 +73,36 @@ cache_start() {
 
 cache_stop() {
     echo "Stopping bazel-remote cache..."
-    docker stop bazel-cache || true
-    docker rm bazel-cache || true
+    docker stop bazel-cache > /dev/null 2>&1 || true
+    docker rm bazel-cache > /dev/null 2>&1 || true
 }
 
 main() {
-    # Automatically start cache for most commands
     case "${1:-help}" in
-        help|cache-stop|clean)
-            # Don't start cache for these
-            ;;
-        *)
-            cache_start
-            ;;
-    esac
-
-    case "${1:-help}" in
-        bazel)
-            shift
-            bazel "$@"
-            ;;
-        console)
-            console
-            ;;
-        cache-start)
-            cache_start
-            ;;
-        cache-stop)
+        stop)
+            container_stop
             cache_stop
             ;;
         clean)
+            container_stop
             cache_stop
             docker volume rm minimal-bazel-cache || true
             docker volume rm minimal-bazel-remote-cache || true
             ;;
-        run)
-            shift
-            bazel run "$@"
-            ;;
-        test)
-            shift
-            bazel test "$@"
-            ;;
-        build)
-            shift
-            bazel build "$@"
-            ;;
         help)
             help
             ;;
+        bazel|console|run|test|build)
+            # These commands use the builder
+            bazel "$@"
+            ;;
         *)
-            # Default to running bazel if command is unknown
+            # Default to running bazel
             bazel "$@"
             ;;
     esac
 }
 
-# run only if the file is executed directly
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
     main "$@"
 fi

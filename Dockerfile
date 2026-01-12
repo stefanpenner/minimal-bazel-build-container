@@ -25,9 +25,5 @@ RUN useradd -m builder && \
 USER builder
 WORKDIR /home/builder/workspace
 
-# Copy the workspace (optional, but good for a standalone build container)
-# For iteration, we might want to mount the volume instead.
-# For now, let's just make it ready.
-
 ENTRYPOINT ["bazel"]
 CMD ["test", "//..."]
