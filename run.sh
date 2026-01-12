@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 
 bazel() {
+  # If the first arg is "bazel", shift it to avoid "bazel bazel"
+  if [[ "$1" == "bazel" ]]; then
+    shift
+  fi
   local cmd=${1:-help}
   [ $# -gt 0 ] && shift
 
@@ -10,6 +14,7 @@ bazel() {
   # Ensure the builder container is running
   container_start >/dev/null
 
+  echo "running $cmd in docker:minimal-bazel-builder"
   # Run the command via docker exec for maximum speed (warm Bazel server)
   docker exec $tty_arg minimal-bazel-builder bazel "$cmd" --config=minimal-bazel-container "$@"
 }
@@ -25,7 +30,7 @@ help() {
   echo "Usage: ./run.sh <command>"
   echo ""
   echo "Commands:"
-  echo "  bazel <args> - Run a Bazel command (e.g., ./run.sh bazel build //...)"
+  echo "  bazel <args> - Run a Bazel command (e.g., ./run.sh build //...)"
   echo "  console      - Open an interactive console in the container"
   echo "  stop         - Stop the persistent build container and cache"
   echo "  clean        - Remove all volumes and containers"
@@ -38,7 +43,7 @@ container_start() {
 
   # 2. Ensure the builder container is running
   if ! docker ps --filter "name=^minimal-bazel-builder$" --format '{{.Names}}' | grep -q "minimal-bazel-builder"; then
-    # If it exists but is stopped, remove it (to ensure fresh volume mount if needed)
+    # If it exists but is stopped, remove it
     docker rm -f minimal-bazel-builder >/dev/null 2>&1 || true
 
     # Start a new persistent container with overridden entrypoint
@@ -89,11 +94,11 @@ main() {
     docker volume rm minimal-bazel-cache || true
     docker volume rm minimal-bazel-remote-cache || true
     ;;
-  console)
-    console "$@"
-    ;;
   help)
     help
+    ;;
+  bazel | console | run | test | build)
+    bazel "$@"
     ;;
   *)
     # Default to running bazel
