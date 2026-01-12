@@ -1,43 +1,61 @@
 
 
-minimal() {
+bazel() {
+    local cmd=${1:-help}
+    [ $# -gt 0 ] && shift
     docker run --rm \
         -v $(pwd):/home/builder/workspace \
-        -v $(pwd)/.bazel-cache:/home/builder/.cache \
-        minimal-bazel run //:hello
+        -v minimal-bazel-cache:/home/builder/.cache \
+        minimal-bazel-container "$cmd" --config=minimal-bazel-container "$@"
 }
 
 console() {
     docker run -it --rm --entrypoint /bin/bash \
         -v $(pwd):/home/builder/workspace \
-        -v $(pwd)/.bazel-cache:/home/builder/.cache \
-        minimal-bazel
+        -v minimal-bazel-cache:/home/builder/.cache \
+        minimal-bazel-container
 }
 
 help() {
     echo "Usage: ./run.sh <command>"
     echo ""
     echo "Commands:"
-    echo "  minimal - Run the minimal Bazel build container"
-    echo "  console - Open an interactive console in the container"
-    echo "  help    - Show this help message"
+    echo "  bazel <args> - Run a Bazel command (e.g., ./run.sh bazel build //...)"
+    echo "  console      - Open an interactive console in the container"
+    echo "  clean        - Remove the Bazel cache volume"
+    echo "  help         - Show this help message"
 }
 
 main() {
     case "${1:-help}" in
-        minimal)
-            minimal
+        bazel)
+            shift
+            bazel "$@"
             ;;
         console)
             console
             ;;
+        clean)
+            docker volume rm minimal-bazel-cache
+            ;;
+        run)
+            shift
+            bazel run "$@"
+            ;;
+        test)
+            shift
+            bazel test "$@"
+            ;;
+        build)
+            shift
+            bazel build "$@"
+            ;;
         help)
-           help
+            help
             ;;
         *)
-            echo "Unknown command: $1"
-            run help
-            exit 1
+            # Default to running bazel if command is unknown
+            bazel "$@"
             ;;
     esac
 }

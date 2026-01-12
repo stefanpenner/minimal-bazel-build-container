@@ -1,4 +1,9 @@
+# Bazel cache directory
+.bazel-cache/
+
+# Bazel build artifacts and symlinks
 bazel-bin
 bazel-out
 bazel-testlogs
 bazel-workspace
+bazel-*
