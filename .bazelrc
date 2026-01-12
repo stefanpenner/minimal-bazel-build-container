@@ -14,11 +14,11 @@ common --repository_cache=~/.cache/bazel-repo-cache
 
 # --- Shared Remote Cache (gRPC) ---
 # Use grpc:// for port 9092 (bazel-remote gRPC endpoint)
-common:remote --remote_cache=grpc://localhost:9092
+common --remote_cache=grpc://localhost:9092
 
 # Connectivity tuning for gRPC stability
-build --remote_timeout=3600
-build --remote_retries=5
+build --remote_retries=3
 
 # Apply the remote config to the container build as well
-common:minimal-bazel-container --config=remote
+common:minimal-bazel-container --disk_cache=/home/builder/.cache/bazel-disk-cache 
+common:minimal-bazel-container --repository_cache=/home/builder/.cache/bazel-repo-cache

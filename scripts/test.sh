@@ -6,7 +6,7 @@ set -e
 OUTPUT=$($1)
 
 if [[ "$OUTPUT" == "Hello from Bazel binary!" ]]; then
-  echo "Test passed!!"
+  echo "Test passed!!!"
   exit 0
 else
   echo "Test failed! Got: $OUTPUT"
